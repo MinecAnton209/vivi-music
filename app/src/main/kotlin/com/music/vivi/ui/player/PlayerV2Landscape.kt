@@ -302,7 +302,8 @@ fun PlayerV2Landscape(
     }
 
     // Position update — only poll local player when not casting
-    LaunchedEffect(isPlaying, isCasting) {
+    // Keyed on the connection too, so a rebound service is polled instead of the stale player.
+    LaunchedEffect(playerConnection, isPlaying, isCasting) {
         if (!isCasting && isPlaying) {
             while (isActive) {
                 delay(100)
@@ -312,6 +313,14 @@ fun PlayerV2Landscape(
                     duration = if (rawDuration == C.TIME_UNSET || rawDuration < 0) 0L else rawDuration
                 }
             }
+        }
+    }
+
+    // A slider touch taken over by another gesture never calls onValueChangeFinished; drop the stuck drag value.
+    LaunchedEffect(sliderPosition) {
+        if (sliderPosition != null) {
+            delay(STALE_SLIDER_DRAG_MS)
+            sliderPosition = null
         }
     }
 
@@ -412,11 +421,9 @@ fun PlayerV2Landscape(
         label = "coverProgress"
     )
 
-    val displayedMetadata = if (isTransitioning && crossfadeOutgoingItem != null) {
-        crossfadeOutgoingItem
-    } else {
-        mediaMetadata
-    }
+    // The service promotes the incoming track as soon as a crossfade starts, so the title follows what is heard;
+    // only the cover keeps morphing from the outgoing artwork below.
+    val displayedMetadata = mediaMetadata
 
     val fromCoverUrl = if (isTransitioning && crossfadeOutgoingItem != null) {
         crossfadeOutgoingItem?.thumbnailUrl
